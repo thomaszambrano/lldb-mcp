@@ -45,10 +45,12 @@ jobs:
       # que dependen las fases 2 y 4. La verdad de terreno esta en segfault.c.
       - name: El core lleva al frame culpable
         run: |
-          salida=$(lldb --batch --no-lldbinit \
-              -o "target create fixtures/segfault --core fixtures/segfault.core" \
-              -o "bt" -o "frame select 0" -o "frame variable" 2>&1)
+          # `|| true`: LLDB sale con codigo distinto de cero sobre un core, y con
+          # `bash -e` eso mataba el paso antes de poder ver su salida.
+          salida=$(lldb --batch --no-lldbinit --core fixtures/segfault.core \
+              -o "bt" -o "frame variable" -- fixtures/segfault 2>&1) || true
           echo "$salida"
           grep -q "leer_valor" <<<"$salida"
           grep -q "promediar" <<<"$salida"
           grep -q "segfault.c:25" <<<"$salida"
+          grep -q "EXC_BAD_ACCESS" <<<"$salida"
