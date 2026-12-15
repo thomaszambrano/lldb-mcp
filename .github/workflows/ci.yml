@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Versiones
+        run: |
+          sw_vers
+          swift --version
+          lldb --version
+          xcodebuild -version
+
+      # Con los Command Line Tools 26.2 sobre macOS 27.2, LLDB se cae con bus
+      # error aqui mismo. Si este paso falla, el depurador esta por detras del
+      # sistema y no vale la pena mirar los fallos de mas abajo.
+      - name: LLDB abre un target
+        run: lldb --batch -o "image list -b" -- /bin/ls
+
+      - name: Construir
+        run: swift build
+
+      - name: Pruebas
+        run: swift test
+
+      - name: Prueba de humo por stdio
+        run: python3 scripts/smoke.py
