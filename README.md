@@ -1,5 +1,7 @@
 # lldb-mcp — un depurador para un modelo, sin darle una shell
 
+[![CI](https://github.com/thomaszambrano/lldb-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/thomaszambrano/lldb-mcp/actions/workflows/ci.yml)
+
 Servidor MCP escrito en Swift que le da a un modelo acceso a LLDB **a través de
 herramientas acotadas**, no acceso libre. El modelo puede inspeccionar un binario y
 un coredump —pila, registros, memoria, desensamblado— pero no puede ejecutar código
@@ -26,7 +28,7 @@ el diagnóstico de un fallo sin esa concesión, y esa es la tesis de este repo.
 | 1 | Envoltura de LLDB (`lldb_version`, `load_target`) | pendiente |
 | 2 | Las seis herramientas (`load_core`, `backtrace`, `frame_variables`, `read_memory`, `disassemble`, `list_threads`) | pendiente |
 | 3 | Salida acotada: JSON estructurado, tope duro de 8 KB | pendiente |
-| 4 | Fixture que revienta, pruebas y transcripción real | pendiente |
+| 4 | Fixture que revienta, pruebas y transcripción real | fixture y coredump listos |
 
 El plan completo, con los criterios de cierre de cada fase, está en
 [`PLAN_lldb-mcp-swift.md`](PLAN_lldb-mcp-swift.md).
@@ -36,7 +38,9 @@ El plan completo, con los criterios de cierre de cada fase, está en
 - **Swift 6.2.3 o posterior** (lo exige el SDK de MCP, que además pide macOS 15+).
 - **Command Line Tools 27.3 o posteriores**, o Xcode equivalente.
 
-Sobre lo segundo: con los CLT **26.2** sobre **macOS 27.2**, `/usr/bin/lldb`
+Combinación verificada en CI: macOS 26.7.3, Swift 6.3.3, **lldb-2100.0.17.203**.
+
+Sobre lo segundo, y es el contraste que lo deja claro: con los CLT **26.2** sobre **macOS 27.2**, `/usr/bin/lldb`
 (lldb-1703.0.236.21) **se cae con bus error en cuanto hace `target create`**, contra
 cualquier Mach-O, incluido `/bin/ls` —desbordamiento de pila por recursión en
 `ParseTrieEntries` mientras parsea la tabla de símbolos. Un LLDB una generación por
@@ -83,6 +87,46 @@ O a mano, en la configuración del cliente:
 
 Nada más que el protocolo puede escribir en la salida estándar; los diagnósticos van
 a `stderr`.
+
+## El fixture
+
+`fixtures/segfault.c` revienta a propósito, con una causa documentada y
+verificada contra el reporte de caída de macOS: SIGSEGV leyendo la dirección
+**0x8** —no 0x0, porque `valor` está ocho bytes dentro del struct— y la causa
+real un frame más arriba de donde revienta, en el `main` que nunca asigna
+`mediciones`. Distinguir la víctima del culpable es justo lo que se le va a
+pedir al modelo.
+
+```bash
+make -C fixtures        # compila y genera el .dSYM
+fixtures/make-core.sh   # escribe fixtures/segfault.core
+```
+
+En macOS el volcado automático del kernel va a `/cores`, que es de root y suele
+estar con el límite en cero: `ulimit -c unlimited` no alcanza. En vez de eso el
+fixture se lanza bajo LLDB y, con el proceso ya detenido en la señal, se le pide
+`process save-core`. Detalle que cuesta una tarde si no se sabe: en modo batch
+LLDB **abandona la lista de `-o` en cuanto el proceso revienta**, así que el
+comando va en `-k` (`--one-line-on-crash`), que es la lista que corre justo ahí.
+
+Lo que la CI comprueba sobre ese core, y que es la base de las fases 2 y 4:
+
+```
+* thread #1, stop reason = ESR_EC_DABORT_EL0 (fault address: 0x8)
+  * frame #0: segfault`leer_valor(m=0x0, indice=0) at segfault.c:35:21
+    frame #1: segfault`promediar(mediciones=0x0, cantidad=3) at segfault.c:41:18
+    frame #2: segfault`main at segfault.c:52:31
+(lldb) frame variable
+(const Medicion *) m = NULL
+(int) indice = 0
+(int) escala = 1
+```
+
+**La señal se lee distinto según de dónde venga.** En vivo, LLDB y el reporte de
+caída dicen `EXC_BAD_ACCESS (code=1, address=0x8)`; leído desde el core, el mismo
+fallo es `ESR_EC_DABORT_EL0 (fault address: 0x8)`. La dirección coincide, el
+nombre no. `load_core` promete devolver «la señal que causó el fallo», así que no
+puede prometer un nombre que depende de si el proceso seguía vivo.
 
 ## Herramientas
 

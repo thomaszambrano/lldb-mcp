@@ -61,3 +61,28 @@ jobs:
           # ESR de arm64. La direccion del fallo si es la misma.
           grep -q "fault address: 0x8" <<<"$salida"
           grep -q "indice = 0" <<<"$salida"
+
+      # No es una comprobacion, es la especificacion de las fases 2 y 3: el texto
+      # crudo que cada herramienta va a tener que parsear y acotar, contra un
+      # core real. Queda en el log de cada ejecucion, asi que si LLDB cambia el
+      # formato de salida se ve aqui antes de que lo rompa en otro lado.
+      - name: Muestras de salida de LLDB
+        run: |
+          nucleo=(--batch --no-lldbinit --core fixtures/segfault.core)
+          correr() {
+            printf '\n===== %s =====\n' "$1"
+            lldb "${nucleo[@]}" -o "$1" -- fixtures/segfault 2>&1 | tail -n +2 || true
+          }
+          correr "target list"
+          correr "image list -b"
+          correr "thread list"
+          correr "bt -c 20"
+          correr "frame variable --show-types"
+          correr "register read --all"
+          correr "memory read --size 1 --format x --count 64 \$sp"
+          correr "disassemble --name leer_valor"
+          printf '\n===== tamanos =====\n'
+          for comando in "bt -c 20" "register read --all" "disassemble --name leer_valor" "image list -b"; do
+            bytes=$(lldb "${nucleo[@]}" -o "$comando" -- fixtures/segfault 2>&1 | wc -c)
+            printf '%8s  %s\n' "$bytes" "$comando"
+          done
