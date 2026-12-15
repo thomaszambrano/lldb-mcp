@@ -16,11 +16,14 @@ cd "$(dirname "$0")"
 make -s segfault
 rm -f segfault.core
 
+# -k, no -o: en modo batch LLDB abandona la lista de -o en cuanto el proceso
+# revienta, y los comandos de -k son justamente los que corre entonces. Con -o,
+# `process save-core` no llega a ejecutarse nunca y el core no aparece.
 lldb --batch --no-lldbinit \
     -o "run" \
-    -o "process save-core -s modified-memory segfault.core" \
-    -o "quit" \
-    -- ./segfault || true  # el proceso revienta a proposito: el codigo de salida no dice nada
+    -k "process save-core -s modified-memory segfault.core" \
+    -k "quit" \
+    -- ./segfault || true  # el proceso revienta a proposito: su codigo de salida no dice nada
 
 if [[ ! -f segfault.core ]]; then
     echo "make-core.sh: LLDB no escribio segfault.core" >&2
