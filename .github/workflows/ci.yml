@@ -50,9 +50,9 @@ jobs:
               -o "thread list" -- fixtures/segfault \
               >/tmp/salida.txt 2>/tmp/errores.txt || true
           printf '\n===== stdout =====\n'
-          cat -A /tmp/salida.txt | sed 's/\$$//' | head -20
+          cat -ve /tmp/salida.txt | head -20
           printf '\n===== stderr =====\n'
-          cat -A /tmp/errores.txt | sed 's/\$$//' | head -20
+          cat -ve /tmp/errores.txt | head -20
 
       # Aqui si hay un LLDB que abre Mach-O, asi que las herramientas se pueden
       # ejercitar de verdad contra el core: en local esa parte queda fuera por el
