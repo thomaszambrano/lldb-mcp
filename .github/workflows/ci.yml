@@ -52,7 +52,10 @@ jobs:
           echo "$salida"
           grep -q "leer_valor" <<<"$salida"
           grep -q "promediar" <<<"$salida"
-          grep -q "segfault.c:25" <<<"$salida"
+          # La linea esperada sale de la marca en el fuente, no de un numero
+          # escrito a mano que se desfasa al editar el fixture.
+          linea=$(grep -n "revienta aqui" fixtures/segfault.c | cut -d: -f1)
+          grep -q "segfault.c:${linea}" <<<"$salida"
           # Desde el core la senal se lee distinto que en vivo: el reporte de
           # caida dice EXC_BAD_ACCESS / SIGSEGV y aqui aparece el codigo del
           # ESR de arm64. La direccion del fallo si es la misma.

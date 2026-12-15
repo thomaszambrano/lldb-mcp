@@ -5,9 +5,11 @@
 //   - La senal es SIGSEGV (EXC_BAD_ACCESS) al leer la direccion 0x8, no 0x0:
 //     `valor` esta ocho bytes dentro de struct Medicion, asi que la
 //     desreferencia nula cae en el desplazamiento del campo.
-//   - El frame culpable es `leer_valor`, linea 25.
-//   - La pila tiene tres frames propios: leer_valor (25) <- promediar (31)
-//     <- main (42).
+//   - El frame culpable es `leer_valor`, en la linea marcada mas abajo con
+//     "revienta aqui". La CI deriva el numero de esa marca, no de este
+//     comentario, que se desfasa en cuanto alguien escribe una linea arriba.
+//   - La pila tiene tres frames propios: leer_valor (35) <- promediar
+//     (41) <- main (52).
 //   - La causa real esta un frame mas arriba de donde revienta: `mediciones`
 //     se declara nulo en main y nunca se asigna. `leer_valor` solo es la
 //     victima, y distinguir las dos cosas es lo que se le pide al modelo.
