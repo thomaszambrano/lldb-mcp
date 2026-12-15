@@ -1,0 +1,115 @@
+# lldb-mcp — un depurador para un modelo, sin darle una shell
+
+Servidor MCP escrito en Swift que le da a un modelo acceso a LLDB **a través de
+herramientas acotadas**, no acceso libre. El modelo puede inspeccionar un binario y
+un coredump —pila, registros, memoria, desensamblado— pero no puede ejecutar código
+dentro del proceso depurado.
+
+La pregunta que responde: *¿qué superficie de herramientas necesita un modelo para
+diagnosticar un fallo sin que le demos una shell?*
+
+## Lo que deliberadamente no se expone
+
+`expression`, `call` y `process launch` **no** van a ser herramientas, ni ahora ni
+después. Evaluar una expresión en LLDB compila y ejecuta código dentro del proceso
+depurado: es una shell con otro nombre, y con el agravante de que corre dentro del
+programa que estás investigando. Un servidor que expone `expression` no es un
+depurador acotado, es ejecución arbitraria con un esquema JSON delante. La
+inspección post-mortem —pila, variables de un frame, memoria, desensamblado— cubre
+el diagnóstico de un fallo sin esa concesión, y esa es la tesis de este repo.
+
+## Estado
+
+| Fase | Qué | Estado |
+|---|---|---|
+| 0 | Esqueleto que habla MCP, herramienta `ping` | **cerrada** |
+| 1 | Envoltura de LLDB (`lldb_version`, `load_target`) | pendiente |
+| 2 | Las seis herramientas (`load_core`, `backtrace`, `frame_variables`, `read_memory`, `disassemble`, `list_threads`) | pendiente |
+| 3 | Salida acotada: JSON estructurado, tope duro de 8 KB | pendiente |
+| 4 | Fixture que revienta, pruebas y transcripción real | pendiente |
+
+El plan completo, con los criterios de cierre de cada fase, está en
+[`PLAN_lldb-mcp-swift.md`](PLAN_lldb-mcp-swift.md).
+
+## Requisitos
+
+- **Swift 6.2.3 o posterior** (lo exige el SDK de MCP, que además pide macOS 15+).
+- **Command Line Tools 27.3 o posteriores**, o Xcode equivalente.
+
+Sobre lo segundo: con los CLT **26.2** sobre **macOS 27.2**, `/usr/bin/lldb`
+(lldb-1703.0.236.21) **se cae con bus error en cuanto hace `target create`**, contra
+cualquier Mach-O, incluido `/bin/ls` —desbordamiento de pila por recursión en
+`ParseTrieEntries` mientras parsea la tabla de símbolos. Un LLDB una generación por
+detrás del sistema no puede leer sus binarios. `ping` sigue respondiendo porque
+`lldb --version` no abre ningún target; todo lo demás no funcionaría. Si ves un
+`Bus error: 10`, actualiza las herramientas antes de buscar el fallo en otro lado:
+
+```bash
+softwareupdate --list
+sudo softwareupdate --install "Command Line Tools for Xcode 27.3-27.3"
+```
+
+## Construir y comprobar
+
+```bash
+swift build
+python3 scripts/smoke.py          # habla JSON-RPC contra el binario, 7 comprobaciones
+```
+
+`scripts/smoke.py` existe porque los Command Line Tools **no traen XCTest ni
+swift-testing**: en una máquina sin Xcode es lo único que comprueba el criterio de
+cierre de la fase 0 de extremo a extremo. Las pruebas de `Tests/` usan
+`swift-testing` y necesitan Xcode instalado (`swift test`).
+
+## Conectarlo a un cliente MCP
+
+Transporte stdio, un mensaje JSON-RPC por línea. Para Claude Code, desde la raíz del
+repo:
+
+```bash
+swift build
+claude mcp add lldb -- "$(pwd)/.build/debug/lldb-mcp"
+```
+
+O a mano, en la configuración del cliente:
+
+```json
+{
+  "mcpServers": {
+    "lldb": { "command": "/ruta/al/repo/.build/debug/lldb-mcp" }
+  }
+}
+```
+
+Nada más que el protocolo puede escribir en la salida estándar; los diagnósticos van
+a `stderr`.
+
+## Herramientas
+
+| Herramienta | Parámetros | Devuelve |
+|---|---|---|
+| `ping` | — | `ok`, versión y ruta del LLDB que usarán las demás |
+
+Todas se anotan como `readOnlyHint: true` y devuelven JSON estructurado
+(`structuredContent`), no el texto crudo de LLDB. La razón es la fase 3: un
+`disassemble` sin tope devuelve 40.000 caracteres y envenena el contexto del modelo.
+
+## Decisiones de diseño
+
+**`--batch` contra sesión persistente.** La fase 1 arranca invocando
+`lldb --batch -o "<cmd>"`, una invocación por llamada: funciona siempre, es
+trivialmente reproducible y no se corrompe entre llamadas. Una sesión persistente es
+más rápida y mantiene estado, pero hay que vigilarle el ciclo de vida. Consecuencia
+que afecta a la firma de las herramientas de la fase 2: **sin estado entre llamadas,
+`load_core` no deja un target cargado** para que `backtrace` lo use después, así que
+o cada herramienta recibe `binary` y `core` en sus parámetros, o la sesión pasa a ser
+persistente. Esto se resuelve antes de escribir la primera de las seis, no después.
+
+**Errores.** Un LLDB que falla devuelve un error MCP legible —qué comando, qué
+código de salida, qué dijo `stderr`— y nunca una cadena vacía. `LLDBError` cubre los
+cinco modos: ejecutable ausente, fallo al lanzar, tiempo agotado, muerte por señal y
+código de salida distinto de cero.
+
+**Las tuberías se drenan mientras el proceso vive.** Esperar a que LLDB termine y
+leer después bloquea al depurador en cuanto su salida pasa del buffer de la tubería,
+que es exactamente lo que hará `disassemble`.
