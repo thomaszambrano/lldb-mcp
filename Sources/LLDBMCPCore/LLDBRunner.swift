@@ -16,6 +16,9 @@ public enum LLDBError: Error, LocalizedError, Sendable {
     case timedOut(seconds: Double, arguments: [String])
     case terminatedBySignal(signal: Int32, stderr: String)
     case commandFailed(exitCode: Int32, stderr: String)
+    case targetNotFound(kind: String, path: String)
+    case targetNotAFile(kind: String, path: String)
+    case targetNotReadable(kind: String, path: String)
 
     public var errorDescription: String? {
         switch self {
@@ -29,6 +32,12 @@ public enum LLDBError: Error, LocalizedError, Sendable {
             "LLDB murio con la senal \(signal)" + (stderr.isEmpty ? "" : ": \(stderr)")
         case .commandFailed(let exitCode, let stderr):
             "LLDB salio con codigo \(exitCode)" + (stderr.isEmpty ? "" : ": \(stderr)")
+        case .targetNotFound(let kind, let path):
+            "No existe \(kind): \(path)"
+        case .targetNotAFile(let kind, let path):
+            "\(kind.capitalized) no es un archivo: \(path)"
+        case .targetNotReadable(let kind, let path):
+            "No hay permiso de lectura sobre \(kind): \(path)"
         }
     }
 }

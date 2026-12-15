@@ -41,6 +41,11 @@ jobs:
       - name: Fixture y coredump
         run: fixtures/make-core.sh
 
+      # Aqui si hay un LLDB que abre Mach-O, asi que `load_target` se puede
+      # ejercitar de verdad: en local esa parte queda fuera por el bus error.
+      - name: Prueba de humo con load_target
+        run: python3 scripts/smoke.py --target fixtures/segfault
+
       # Sin herramientas todavia: esto comprueba que el core sirve, que es de lo
       # que dependen las fases 2 y 4. La verdad de terreno esta en segfault.c.
       - name: El core lleva al frame culpable
@@ -81,6 +86,9 @@ jobs:
           correr "register read --all"
           correr "memory read --size 1 --format x --count 64 \$sp"
           correr "disassemble --name leer_valor"
+          # Candidato a sustituir la heuristica de `has_debug_info`, que hoy
+          # depende de que LLDB avise "no debug symbols" en el preambulo.
+          correr "target modules dump separate-debug-info --json"
           printf '\n===== tamanos =====\n'
           for comando in "bt -c 20" "register read --all" "disassemble --name leer_valor" "image list -b"; do
             bytes=$(lldb "${nucleo[@]}" -o "$comando" -- fixtures/segfault 2>&1 | wc -c)

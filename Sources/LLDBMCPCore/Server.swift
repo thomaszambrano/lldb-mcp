@@ -73,5 +73,50 @@ public func makeServer(runner: LLDBRunner = LLDBRunner()) async -> Server {
             lldbVersion: LLDBRunner.parseVersion(output.stdout))
     }
 
+    await server.addTool(
+        Tool(
+            name: "load_target",
+            description: "Abre un binario con LLDB y describe lo que encontro: arquitectura, plataforma, "
+                + "cuantos modulos carga y si trae informacion de depuracion. No deja nada "
+                + "abierto: cada herramienta recibe su propio target.",
+            inputSchema: [
+                "type": "object",
+                "properties": [
+                    "binary": [
+                        "type": "string",
+                        "description": "Ruta al ejecutable que se quiere inspeccionar",
+                    ]
+                ],
+                "required": ["binary"],
+                "additionalProperties": false,
+            ],
+            title: "Abrir un binario",
+            annotations: [.readOnly(true), .idempotent(true), .openWorld(false)],
+            outputSchema: loadTargetOutputSchema),
+        arguments: LoadTargetArguments.self,
+        output: TargetInfo.self
+    ) { argumentos, _ in
+        let target = try LLDBTarget(binary: argumentos.binary)
+        let transcript = try await runner.execute(LoadTarget.commands, on: target)
+        return LoadTarget.info(from: transcript, binary: target.binary)
+    }
+
     return server
 }
+
+private let loadTargetOutputSchema: Value = [
+    "type": "object",
+    "properties": [
+        "binary": ["type": "string"],
+        "arch": ["type": ["string", "null"]],
+        "platform": ["type": ["string", "null"]],
+        "modules": ["type": "integer", "description": "Modulos que LLDB cargo con el binario"],
+        "has_debug_info": ["type": "boolean"],
+        "warnings": [
+            "type": "array", "items": ["type": "string"],
+            "description": "Avisos que dio LLDB al abrirlo",
+        ],
+    ],
+    "required": ["binary", "modules", "has_debug_info", "warnings"],
+    "additionalProperties": false,
+]

@@ -2,11 +2,17 @@
 """Prueba de humo de lldb-mcp sobre stdio, sin frameworks de test.
 
 Habla JSON-RPC contra el binario como lo haria un cliente MCP: initialize,
-tools/list y tools/call de `ping`. Existe porque los Command Line Tools no
-traen XCTest ni swift-testing: en una maquina sin Xcode esto es lo unico que
-comprueba el criterio de cierre de la fase 0.
+tools/list y tools/call. Existe porque los Command Line Tools no traen XCTest
+ni swift-testing: en una maquina sin Xcode esto es lo unico que comprueba los
+criterios de cierre.
 
     swift build && python3 scripts/smoke.py
+    python3 scripts/smoke.py --target fixtures/segfault   # ejercita load_target
+
+`--target` queda aparte porque exige un LLDB que sepa abrir un Mach-O. El de
+los Command Line Tools 26.2 sobre macOS 27 se cae con bus error al hacerlo, asi
+que en esas maquinas la prueba se corre sin bandera y load_target lo valida la
+CI.
 """
 
 import json
@@ -34,7 +40,13 @@ def read_result(proc, request_id):
         return message["result"]
 
 
-def main(binary):
+def call_tool(proc, request_id, name, arguments):
+    send(proc, {"jsonrpc": "2.0", "id": request_id, "method": "tools/call",
+                "params": {"name": name, "arguments": arguments}})
+    return read_result(proc, request_id)
+
+
+def main(binary, target):
     proc = subprocess.Popen(
         [binary],
         stdin=subprocess.PIPE,
@@ -58,16 +70,16 @@ def main(binary):
         tools = read_result(proc, 2)["tools"]
         names = [t["name"] for t in tools]
 
-        send(proc, {"jsonrpc": "2.0", "id": 3, "method": "tools/call",
-                    "params": {"name": "ping", "arguments": {}}})
-        call = read_result(proc, 3)
+        call = call_tool(proc, 3, "ping", {})
+        loaded = call_tool(proc, 4, "load_target", {"binary": target}) if target else None
+        missing = call_tool(proc, 5, "load_target", {"binary": "/no/existe/binario"})
     finally:
         proc.stdin.close()
         proc.wait(timeout=10)
 
     checks = [
         (f"serverInfo = {info['name']} {info['version']}", info["name"] == "lldb-mcp"),
-        (f"tools/list = {names}", names == ["ping"]),
+        (f"tools/list = {names}", names == ["ping", "load_target"]),
         ("ping sin isError", call.get("isError") is not True),
         ("ping devuelve structuredContent", "structuredContent" in call),
     ]
@@ -77,7 +89,22 @@ def main(binary):
          str(structured.get("lldb_version", "")).startswith("lldb-")),
         (f"lldb_path = {structured.get('lldb_path')!r}", bool(structured.get("lldb_path"))),
         ("annotations.readOnlyHint", tools[0].get("annotations", {}).get("readOnlyHint") is True),
+        ("load_target exige `binary`",
+         tools[1]["inputSchema"].get("required") == ["binary"]),
+        ("un binario inexistente da isError, no un crudo de LLDB",
+         missing.get("isError") is True and "existe" in json.dumps(missing)),
     ]
+
+    if loaded is not None:
+        info = loaded.get("structuredContent", {})
+        checks += [
+            (f"load_target sin isError", loaded.get("isError") is not True),
+            (f"load_target arch = {info.get('arch')!r}",
+             str(info.get("arch", "")).startswith(("arm64", "x86_64"))),
+            (f"load_target modules = {info.get('modules')}", (info.get("modules") or 0) > 0),
+            (f"load_target has_debug_info = {info.get('has_debug_info')}",
+             info.get("has_debug_info") is True),
+        ]
 
     failed = 0
     for label, ok in checks:
@@ -88,5 +115,11 @@ def main(binary):
 
 
 if __name__ == "__main__":
-    binary = sys.argv[1] if len(sys.argv) > 1 else ".build/debug/lldb-mcp"
-    sys.exit(main(binary))
+    args = sys.argv[1:]
+    target = None
+    if "--target" in args:
+        i = args.index("--target")
+        target = args[i + 1]
+        del args[i:i + 2]
+    binary = args[0] if args else ".build/debug/lldb-mcp"
+    sys.exit(main(binary, target))

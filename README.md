@@ -25,7 +25,7 @@ el diagnóstico de un fallo sin esa concesión, y esa es la tesis de este repo.
 | Fase | Qué | Estado |
 |---|---|---|
 | 0 | Esqueleto que habla MCP, herramienta `ping` | **cerrada** |
-| 1 | Envoltura de LLDB (`lldb_version`, `load_target`) | pendiente |
+| 1 | Envoltura de LLDB (`load_target`) | **cerrada** |
 | 2 | Las seis herramientas (`load_core`, `backtrace`, `frame_variables`, `read_memory`, `disassemble`, `list_threads`) | pendiente |
 | 3 | Salida acotada: JSON estructurado, tope duro de 8 KB | pendiente |
 | 4 | Fixture que revienta, pruebas y transcripción real | fixture y coredump listos |
@@ -57,12 +57,15 @@ sudo softwareupdate --install "Command Line Tools for Xcode 27.3-27.3"
 
 ```bash
 swift build
-python3 scripts/smoke.py          # habla JSON-RPC contra el binario, 7 comprobaciones
+python3 scripts/smoke.py          # habla JSON-RPC contra el binario, 9 comprobaciones
+python3 scripts/smoke.py --target fixtures/segfault   # 4 comprobaciones mas, exige un LLDB sano
 ```
 
 `scripts/smoke.py` existe porque los Command Line Tools **no traen XCTest ni
-swift-testing**: en una máquina sin Xcode es lo único que comprueba el criterio de
-cierre de la fase 0 de extremo a extremo. Las pruebas de `Tests/` usan
+swift-testing**: en una máquina sin Xcode es lo único que comprueba los criterios de
+cierre de extremo a extremo. `--target` queda detrás de una bandera porque ejercitar
+`load_target` de verdad exige un LLDB capaz de abrir un Mach-O; en la CI se corre con
+ella. Las pruebas de `Tests/` usan
 `swift-testing` y necesitan Xcode instalado (`swift test`).
 
 ## Conectarlo a un cliente MCP
@@ -133,6 +136,15 @@ puede prometer un nombre que depende de si el proceso seguía vivo.
 | Herramienta | Parámetros | Devuelve |
 |---|---|---|
 | `ping` | — | `ok`, versión y ruta del LLDB que usarán las demás |
+| `load_target` | `binary` | arquitectura, plataforma, número de módulos cargados, si hay símbolos de depuración, y los avisos de LLDB tal cual |
+
+El plan llamaba `lldb_version` a una herramienta de la fase 1; no existe como tal,
+porque `ping` ya devuelve exactamente eso y una segunda herramienta con el mismo
+contenido solo gasta contexto del modelo en el listado.
+
+`has_debug_info` sale de que LLDB **no** haya avisado `no debug symbols` al abrir el
+target: es su propio juicio, no una deducción nuestra. Los avisos se devuelven
+literales, sin reinterpretar, por la misma razón.
 
 Todas se anotan como `readOnlyHint: true` y devuelven JSON estructurado
 (`structuredContent`), no el texto crudo de LLDB. La razón es la fase 3: un
@@ -147,12 +159,26 @@ más rápida y mantiene estado, pero hay que vigilarle el ciclo de vida. Consecu
 que afecta a la firma de las herramientas de la fase 2: **sin estado entre llamadas,
 `load_core` no deja un target cargado** para que `backtrace` lo use después, así que
 o cada herramienta recibe `binary` y `core` en sus parámetros, o la sesión pasa a ser
-persistente. Esto se resuelve antes de escribir la primera de las seis, no después.
+persistente. **Resuelto: sin estado, el target va en cada llamada**, materializado en
+`LLDBTarget` (binario obligatorio, core opcional), que además valida que las rutas
+existan, no sean directorios y se puedan leer *antes* de lanzar LLDB —así un binario
+inexistente da un error legible y no el crudo del depurador.
 
 **Errores.** Un LLDB que falla devuelve un error MCP legible —qué comando, qué
-código de salida, qué dijo `stderr`— y nunca una cadena vacía. `LLDBError` cubre los
-cinco modos: ejecutable ausente, fallo al lanzar, tiempo agotado, muerte por señal y
-código de salida distinto de cero.
+código de salida, qué dijo `stderr`— y nunca una cadena vacía. `LLDBError` cubre ocho
+modos: ejecutable ausente, fallo al lanzar, tiempo agotado, muerte por señal, código
+de salida distinto de cero, y las tres validaciones del target (no existe, no es un
+archivo, no se puede leer).
+
+**Sobre un core, LLDB sale con código distinto de cero aunque todo haya ido bien.**
+Por eso las herramientas capturan la salida en vez de exigir código 0, y el juicio de
+si algo falló se hace leyendo la transcripción, no el código de salida.
+
+**La salida se parte por el eco de cada comando.** LLDB imprime `(lldb) <comando>`
+antes de la salida de cada uno, así que una invocación con varios `-o` se puede
+dividir de forma fiable (`LLDBTranscript`). Lo anterior al primer eco —carga del core
+y avisos— se guarda aparte: mezclarlo con la salida del primer comando ensuciaría
+cada parseo.
 
 **Las tuberías se drenan mientras el proceso vive.** Esperar a que LLDB termine y
 leer después bloquea al depurador en cuanto su salida pasa del buffer de la tubería,
