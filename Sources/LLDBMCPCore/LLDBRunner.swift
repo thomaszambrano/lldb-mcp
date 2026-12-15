@@ -19,6 +19,12 @@ public enum LLDBError: Error, LocalizedError, Sendable {
     case targetNotFound(kind: String, path: String)
     case targetNotAFile(kind: String, path: String)
     case targetNotReadable(kind: String, path: String)
+    /// Un valor que iba a acabar dentro de un comando de LLDB y no pasa el
+    /// filtro. Los comandos se arman por concatenacion, asi que un argumento sin
+    /// validar seria inyeccion en el interprete del depurador: justo la
+    /// superficie que este servidor existe para no dar.
+    case unsafeArgument(name: String, value: String, expected: String)
+    case outOfRange(name: String, value: Int, low: Int, high: Int)
 
     public var errorDescription: String? {
         switch self {
@@ -38,6 +44,10 @@ public enum LLDBError: Error, LocalizedError, Sendable {
             "\(kind.capitalized) no es un archivo: \(path)"
         case .targetNotReadable(let kind, let path):
             "No hay permiso de lectura sobre \(kind): \(path)"
+        case .unsafeArgument(let name, let value, let expected):
+            "El valor de `\(name)` no es aceptable: \(value). Se espera \(expected)."
+        case .outOfRange(let name, let value, let low, let high):
+            "`\(name)` = \(value) esta fuera de rango: tiene que estar entre \(low) y \(high)."
         }
     }
 }

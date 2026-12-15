@@ -7,9 +7,10 @@ ni swift-testing: en una maquina sin Xcode esto es lo unico que comprueba los
 criterios de cierre.
 
     swift build && python3 scripts/smoke.py
-    python3 scripts/smoke.py --target fixtures/segfault   # ejercita load_target
+    python3 scripts/smoke.py --target fixtures/segfault --core fixtures/segfault.core
 
-`--target` queda aparte porque exige un LLDB que sepa abrir un Mach-O. El de
+`--target` y `--core` quedan aparte porque exigen un LLDB que sepa abrir un
+Mach-O. El de
 los Command Line Tools 26.2 sobre macOS 27 se cae con bus error al hacerlo, asi
 que en esas maquinas la prueba se corre sin bandera y load_target lo valida la
 CI.
@@ -46,7 +47,7 @@ def call_tool(proc, request_id, name, arguments):
     return read_result(proc, request_id)
 
 
-def main(binary, target):
+def main(binary, target, core):
     proc = subprocess.Popen(
         [binary],
         stdin=subprocess.PIPE,
@@ -71,15 +72,47 @@ def main(binary, target):
         names = [t["name"] for t in tools]
 
         call = call_tool(proc, 3, "ping", {})
-        loaded = call_tool(proc, 4, "load_target", {"binary": target}) if target else None
-        missing = call_tool(proc, 5, "load_target", {"binary": "/no/existe/binario"})
+        missing = call_tool(proc, 4, "load_target", {"binary": "/no/existe/binario"})
+
+        # Validacion de argumentos: ocurre antes de invocar a LLDB, asi que esto
+        # se comprueba igual en una maquina donde el depurador esta roto.
+        rechazos = {
+            "simbolo inyectado": call_tool(proc, 5, "disassemble",
+                                           {"binary": "/bin/ls", "symbol": "foo; quit"}),
+            "direccion invalida": call_tool(proc, 6, "read_memory",
+                                            {"binary": "/bin/ls", "address": "0x10 --force"}),
+            "limite fuera de rango": call_tool(proc, 7, "backtrace",
+                                               {"binary": "/bin/ls", "limit": 10000}),
+        }
+
+        vivo = {}
+        if target:
+            base = {"binary": target}
+            if core:
+                base["core"] = core
+                vivo["load_core"] = call_tool(proc, 10, "load_core",
+                                              {"binary": target, "core": core})
+            vivo["load_target"] = call_tool(proc, 11, "load_target", {"binary": target})
+            vivo["list_threads"] = call_tool(proc, 12, "list_threads", base)
+            vivo["backtrace"] = call_tool(proc, 13, "backtrace", {**base, "limit": 3})
+            vivo["frame_variables"] = call_tool(proc, 14, "frame_variables", {**base, "frame": 0})
+            vivo["read_memory"] = call_tool(proc, 15, "read_memory",
+                                            {**base, "address": "$sp", "length": 32})
+            vivo["disassemble"] = call_tool(proc, 16, "disassemble",
+                                            {**base, "symbol": "leer_valor"})
     finally:
         proc.stdin.close()
         proc.wait(timeout=10)
 
     checks = [
         (f"serverInfo = {info['name']} {info['version']}", info["name"] == "lldb-mcp"),
-        (f"tools/list = {names}", names == ["ping", "load_target"]),
+        (f"tools/list = {len(names)} herramientas",
+         names == ["ping", "load_target", "load_core", "list_threads", "backtrace",
+                   "frame_variables", "read_memory", "disassemble"]),
+        ("ninguna evalua expresiones ni lanza procesos",
+         not [n for n in names if any(p in n for p in ("expression", "call", "launch", "run"))]),
+        ("todas se anuncian de solo lectura",
+         all(t.get("annotations", {}).get("readOnlyHint") is True for t in tools)),
         ("ping sin isError", call.get("isError") is not True),
         ("ping devuelve structuredContent", "structuredContent" in call),
     ]
@@ -88,22 +121,78 @@ def main(binary, target):
         (f"lldb_version = {structured.get('lldb_version')!r}",
          str(structured.get("lldb_version", "")).startswith("lldb-")),
         (f"lldb_path = {structured.get('lldb_path')!r}", bool(structured.get("lldb_path"))),
-        ("annotations.readOnlyHint", tools[0].get("annotations", {}).get("readOnlyHint") is True),
         ("load_target exige `binary`",
          tools[1]["inputSchema"].get("required") == ["binary"]),
         ("un binario inexistente da isError, no un crudo de LLDB",
          missing.get("isError") is True and "existe" in json.dumps(missing)),
     ]
+    checks += [(f"se rechaza: {motivo}", respuesta.get("isError") is True)
+               for motivo, respuesta in rechazos.items()]
 
-    if loaded is not None:
-        info = loaded.get("structuredContent", {})
+    for nombre, respuesta in vivo.items():
+        checks.append((f"{nombre} sin isError", respuesta.get("isError") is not True))
+
+    def datos(nombre):
+        return vivo.get(nombre, {}).get("structuredContent") or {}
+
+    if "load_target" in vivo:
+        info = datos("load_target")
         checks += [
-            (f"load_target sin isError", loaded.get("isError") is not True),
             (f"load_target arch = {info.get('arch')!r}",
              str(info.get("arch", "")).startswith(("arm64", "x86_64"))),
             (f"load_target modules = {info.get('modules')}", (info.get("modules") or 0) > 0),
             (f"load_target has_debug_info = {info.get('has_debug_info')}",
              info.get("has_debug_info") is True),
+        ]
+
+    if "load_core" in vivo:
+        info = datos("load_core")
+        checks += [
+            (f"load_core loaded = {info.get('loaded')}", info.get("loaded") is True),
+            (f"load_core stop_reason = {info.get('stop_reason')!r}",
+             bool(info.get("stop_reason"))),
+            (f"load_core senala segfault.c:{info.get('line')}",
+             info.get("file") == "segfault.c"),
+        ]
+
+    if "backtrace" in vivo:
+        info = datos("backtrace")
+        frames = info.get("frames", [])
+        simbolos = [f.get("symbol", "") for f in frames]
+        checks += [
+            (f"backtrace limit=3 devuelve {len(frames)} frames", len(frames) == 3),
+            (f"backtrace recorta y lo dice (total={info.get('total')})",
+             info.get("truncated") is True and info.get("total") is None),
+            ("el frame 0 es leer_valor y esta marcado",
+             simbolos and simbolos[0].startswith("leer_valor") and frames[0].get("selected")),
+            ("el culpable, main, esta en la pila",
+             any(s.startswith("main") for s in simbolos)),
+        ]
+
+    if "list_threads" in vivo:
+        info = datos("list_threads")
+        hilos = info.get("threads", [])
+        checks.append((f"list_threads devuelve {len(hilos)} hilo(s) con tid",
+                       bool(hilos) and bool(hilos[0].get("tid"))))
+
+    if "frame_variables" in vivo:
+        info = datos("frame_variables")
+        nombres = [v.get("name") for v in info.get("variables", [])]
+        checks.append((f"frame_variables = {nombres}", "m" in nombres and "indice" in nombres))
+
+    if "read_memory" in vivo:
+        info = datos("read_memory")
+        checks.append((f"read_memory devuelve {info.get('bytes')} bytes en hex",
+                       info.get("bytes") == 32 and len(info.get("hex", "")) == 64))
+
+    if "disassemble" in vivo:
+        info = datos("disassemble")
+        instrucciones = info.get("instructions", [])
+        checks += [
+            (f"disassemble leer_valor = {len(instrucciones)} instrucciones",
+             len(instrucciones) > 5),
+            ("marca la instruccion donde para",
+             any(i.get("current") for i in instrucciones)),
         ]
 
     failed = 0
@@ -116,10 +205,11 @@ def main(binary, target):
 
 if __name__ == "__main__":
     args = sys.argv[1:]
-    target = None
-    if "--target" in args:
-        i = args.index("--target")
-        target = args[i + 1]
-        del args[i:i + 2]
+    opciones = {}
+    for bandera in ("--target", "--core"):
+        if bandera in args:
+            i = args.index(bandera)
+            opciones[bandera] = args[i + 1]
+            del args[i:i + 2]
     binary = args[0] if args else ".build/debug/lldb-mcp"
-    sys.exit(main(binary, target))
+    sys.exit(main(binary, opciones.get("--target"), opciones.get("--core")))

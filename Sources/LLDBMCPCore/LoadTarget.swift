@@ -62,7 +62,3 @@ enum LoadTarget {
         }
     }
 }
-
-extension Substring {
-    fileprivate var trimmed: String { String(self).trimmingCharacters(in: .whitespaces) }
-}

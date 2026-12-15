@@ -41,10 +41,13 @@ jobs:
       - name: Fixture y coredump
         run: fixtures/make-core.sh
 
-      # Aqui si hay un LLDB que abre Mach-O, asi que `load_target` se puede
-      # ejercitar de verdad: en local esa parte queda fuera por el bus error.
-      - name: Prueba de humo con load_target
-        run: python3 scripts/smoke.py --target fixtures/segfault
+      # Aqui si hay un LLDB que abre Mach-O, asi que las herramientas se pueden
+      # ejercitar de verdad contra el core: en local esa parte queda fuera por el
+      # bus error. Esto es el criterio de cierre de la fase 2.
+      - name: Prueba de humo contra el coredump
+        run: |
+          python3 scripts/smoke.py --target fixtures/segfault \
+              --core fixtures/segfault.core
 
       # Sin herramientas todavia: esto comprueba que el core sirve, que es de lo
       # que dependen las fases 2 y 4. La verdad de terreno esta en segfault.c.

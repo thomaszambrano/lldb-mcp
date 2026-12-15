@@ -26,7 +26,7 @@ el diagnóstico de un fallo sin esa concesión, y esa es la tesis de este repo.
 |---|---|---|
 | 0 | Esqueleto que habla MCP, herramienta `ping` | **cerrada** |
 | 1 | Envoltura de LLDB (`load_target`) | **cerrada** |
-| 2 | Las seis herramientas (`load_core`, `backtrace`, `frame_variables`, `read_memory`, `disassemble`, `list_threads`) | pendiente |
+| 2 | Las seis herramientas (`load_core`, `backtrace`, `frame_variables`, `read_memory`, `disassemble`, `list_threads`) | **cerrada** |
 | 3 | Salida acotada: JSON estructurado, tope duro de 8 KB | pendiente |
 | 4 | Fixture que revienta, pruebas y transcripción real | fixture y coredump listos |
 
@@ -57,15 +57,15 @@ sudo softwareupdate --install "Command Line Tools for Xcode 27.3-27.3"
 
 ```bash
 swift build
-python3 scripts/smoke.py          # habla JSON-RPC contra el binario, 9 comprobaciones
-python3 scripts/smoke.py --target fixtures/segfault   # 4 comprobaciones mas, exige un LLDB sano
+python3 scripts/smoke.py          # habla JSON-RPC contra el binario, 13 comprobaciones
+python3 scripts/smoke.py --target fixtures/segfault --core fixtures/segfault.core
 ```
 
 `scripts/smoke.py` existe porque los Command Line Tools **no traen XCTest ni
 swift-testing**: en una máquina sin Xcode es lo único que comprueba los criterios de
-cierre de extremo a extremo. `--target` queda detrás de una bandera porque ejercitar
-`load_target` de verdad exige un LLDB capaz de abrir un Mach-O; en la CI se corre con
-ella. Las pruebas de `Tests/` usan
+cierre de extremo a extremo. `--target` y `--core` quedan detrás de banderas porque ejercitar las
+herramientas de verdad exige un LLDB capaz de abrir un Mach-O; en la CI se corre con
+ellas, y ahí la prueba de humo pasa de 13 comprobaciones a 35. Las pruebas de `Tests/` usan
 `swift-testing` y necesitan Xcode instalado (`swift test`).
 
 ## Conectarlo a un cliente MCP
@@ -137,6 +137,17 @@ puede prometer un nombre que depende de si el proceso seguía vivo.
 |---|---|---|
 | `ping` | — | `ok`, versión y ruta del LLDB que usarán las demás |
 | `load_target` | `binary` | arquitectura, plataforma, número de módulos cargados, si hay símbolos de depuración, y los avisos de LLDB tal cual |
+| `load_core` | `binary`, `core` | si el core cargó, arquitectura, cuántos hilos, cuál falló y dónde estaba parado |
+| `list_threads` | `binary`, `core?` | hilos con `tid`, posición y razón de parada |
+| `backtrace` | `binary`, `core?`, `limit?` | frames con índice, módulo, símbolo, archivo y línea; `selected` marca dónde está parado |
+| `frame_variables` | `binary`, `core?`, `frame?` | variables y argumentos de ese frame, con tipo, y de qué función son |
+| `read_memory` | `binary`, `core?`, `address`, `length?` | los bytes en hexadecimal y como texto |
+| `disassemble` | `binary`, `core?`, `symbol?`/`address?`, `count?` | instrucciones con dirección, desplazamiento, mnemónico y operandos; `current` marca el PC |
+
+Todas reciben el target en sus parámetros: no hay una sesión abierta que mantener
+entre llamadas. `core` es opcional en todas menos en `load_core`, que existe
+precisamente para confirmar que el binario y el coredump casan antes de creerse lo
+que digan las demás.
 
 El plan llamaba `lldb_version` a una herramienta de la fase 1; no existe como tal,
 porque `ping` ya devuelve exactamente eso y una segunda herramienta con el mismo
@@ -163,6 +174,14 @@ persistente. **Resuelto: sin estado, el target va en cada llamada**, materializa
 `LLDBTarget` (binario obligatorio, core opcional), que además valida que las rutas
 existan, no sean directorios y se puedan leer *antes* de lanzar LLDB —así un binario
 inexistente da un error legible y no el crudo del depurador.
+
+**Lo que viene del modelo no entra crudo en un comando.** Los comandos de LLDB se
+arman concatenando texto (`disassemble --name <símbolo>`), así que un símbolo con un
+salto de línea o un `--flag` dentro no sería un símbolo: sería otro comando. `symbol`
+pasa por una lista blanca de caracteres; `address` se parsea a entero y se **reimprime**,
+de modo que lo que llega a LLDB lo escribió este código, no el modelo; los registros se
+aceptan solo por nombre (`$sp`); y los enteros van acotados. Un servidor que promete no
+dar una shell y arma comandos por concatenación sin filtrar no está prometiendo nada.
 
 **Errores.** Un LLDB que falla devuelve un error MCP legible —qué comando, qué
 código de salida, qué dijo `stderr`— y nunca una cadena vacía. `LLDBError` cubre ocho

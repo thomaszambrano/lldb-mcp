@@ -40,7 +40,8 @@ private let pingOutputSchema: Value = [
 
 /// Construye el servidor con su superficie de herramientas.
 ///
-/// Fase 0: solo `ping`. Las seis de la fase 2 se registran aqui mismo.
+/// `ping` y `load_target` se registran aqui; las seis de la fase 2, en
+/// `registerDebuggingTools`.
 public func makeServer(runner: LLDBRunner = LLDBRunner()) async -> Server {
     let server = Server(
         info: Implementation(name: "lldb-mcp", version: lldbMCPVersion, title: "LLDB MCP"),
@@ -100,6 +101,8 @@ public func makeServer(runner: LLDBRunner = LLDBRunner()) async -> Server {
         let transcript = try await runner.execute(LoadTarget.commands, on: target)
         return LoadTarget.info(from: transcript, binary: target.binary)
     }
+
+    await registerDebuggingTools(on: server, runner: runner)
 
     return server
 }

@@ -17,8 +17,18 @@ struct PingTests {
         try await client.connect(transport: clientTransport)
 
         let tools = try await client.listTools().tools
-        #expect(tools.map(\.name) == ["ping"])
-        #expect(tools.first?.annotations.readOnlyHint == true)
+        let names = tools.map(\.name)
+        #expect(
+            names == [
+                "ping", "load_target", "load_core", "list_threads", "backtrace",
+                "frame_variables", "read_memory", "disassemble",
+            ])
+        // La tesis del repo, como prueba y no como comentario: nada que evalue
+        // expresiones o lance procesos esta en la superficie, y toda herramienta
+        // se anuncia de solo lectura.
+        #expect(!names.contains { $0.contains("expression") || $0.contains("call") })
+        #expect(!names.contains { $0.contains("launch") || $0.contains("run") })
+        #expect(tools.allSatisfy { $0.annotations.readOnlyHint == true })
 
         let result = try await client.callTool(name: "ping")
         #expect(result.isError == false)
