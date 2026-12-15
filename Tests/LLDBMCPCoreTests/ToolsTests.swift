@@ -174,7 +174,7 @@ struct ToolsTests {
     func rewritesAddresses() throws {
         #expect(try Arguments.address("0x100000658") == "0x100000658")
         #expect(try Arguments.address("0X100000658") == "0x100000658")
-        #expect(try Arguments.address("4294969944") == "0x100000658")
+        #expect(try Arguments.address("4294968920") == "0x100000658")
         #expect(try Arguments.address("$sp") == "$sp")
         for intento in ["0x100000658 --force", "$sp; quit", "0xzz", "$", "memory"] {
             #expect(throws: LLDBError.self) { try Arguments.address(intento) }

@@ -155,7 +155,7 @@ func registerDebuggingTools(on server: Server, runner: LLDBRunner) async {
                 + "texto. La direccion puede ser hexadecimal, decimal, o un registro como $sp.",
             inputSchema: schema(
                 targetProperties.merging([
-                    "address": property("Direccion: 0x100000658, 4294969944, o un registro como $sp"),
+                    "address": property("Direccion: 0x100000658, 4294968920, o un registro como $sp"),
                     "length": [
                         "type": "integer", "minimum": 1, "maximum": .int(Memory.maxLength),
                         "description": "Cuantos bytes leer (por defecto \(Memory.defaultLength))",
