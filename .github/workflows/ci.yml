@@ -92,7 +92,9 @@ jobs:
           nucleo=(--batch --no-lldbinit --core fixtures/segfault.core)
           correr() {
             printf '\n===== %s =====\n' "$1"
-            lldb "${nucleo[@]}" -o "$1" -- fixtures/segfault 2>&1 | tail -n +2 || true
+            # Sin recortar la primera linea: ahi esta el eco del `target create`
+            # que LLDB se inventa, que es lo que costo una tarde de depuracion.
+            lldb "${nucleo[@]}" -o "$1" -- fixtures/segfault 2>&1 || true
           }
           correr "target list"
           correr "image list -b"

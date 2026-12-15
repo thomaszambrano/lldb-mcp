@@ -195,9 +195,14 @@ si algo falló se hace leyendo la transcripción, no el código de salida.
 
 **La salida se parte por el eco de cada comando.** LLDB imprime `(lldb) <comando>`
 antes de la salida de cada uno, así que una invocación con varios `-o` se puede
-dividir de forma fiable (`LLDBTranscript`). Lo anterior al primer eco —carga del core
-y avisos— se guarda aparte: mezclarlo con la salida del primer comando ensuciaría
-cada parseo.
+dividir de forma fiable (`LLDBTranscript`). Con dos matices que costaron una tarde,
+los dos porque las primeras muestras se tomaron con `2>&1` y recortando la primera
+línea: **LLDB hace eco también de un comando que nadie pidió** —el `target create
+"..." --core "..."` con el que se abre a sí mismo—, y la carga del core es la salida
+de *ese* eco, no un preámbulo suelto; y **parte de los avisos salen por `stderr`**. Por
+eso el preámbulo se extiende hasta el primer comando que sí se pidió, y se arma con
+`stderr` por delante. Mientras eso no estuvo bien, `load_core` decía `loaded: false`
+con el coredump perfectamente cargado.
 
 **Las tuberías se drenan mientras el proceso vive.** Esperar a que LLDB termine y
 leer después bloquea al depurador en cuanto su salida pasa del buffer de la tubería,

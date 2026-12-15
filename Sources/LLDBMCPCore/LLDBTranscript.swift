@@ -7,9 +7,14 @@ import Foundation
 /// eco es lo que permite devolver la salida de un comando sin la del resto, que
 /// es de lo que depende todo lo que la fase 3 va a acotar.
 ///
-/// El preambulo se arma con `stderr` por delante: LLDB manda ahi la carga del
-/// core y buena parte de los avisos, y eso se vio tarde, porque las muestras se
-/// tomaron con `2>&1` y la distincion se habia perdido en el log.
+/// Dos sorpresas, las dos vistas tarde porque las muestras se tomaron con `2>&1`
+/// y recortando la primera linea:
+///
+/// - LLDB hace eco tambien de un comando que nadie pidio: `target create "..."
+///   --core "..."`, que es como se abre a si mismo el target. La carga del core
+///   es la salida de *ese* eco, no un preambulo suelto. Por eso el preambulo se
+///   extiende hasta el primer comando que si se pidio.
+/// - Parte de los avisos salen por `stderr`, que va por delante del preambulo.
 public struct LLDBTranscript: Sendable {
     /// Lo que LLDB dijo antes del primer comando: avisos y carga del core.
     public let preamble: String
@@ -26,12 +31,14 @@ public struct LLDBTranscript: Sendable {
             .map { String($0) }
     }
 
-    public init(stdout: String, stderr: String = "") {
+    /// - Parameter requested: los comandos que se pidieron. Todo eco anterior al
+    ///   primero de ellos es de LLDB, no nuestro, y va al preambulo.
+    public init(stdout: String, stderr: String = "", requested: [String]? = nil) {
         var preamble: [Substring] = []
         var sections: [(String, [Substring])] = []
 
         for line in stdout.split(separator: "\n", omittingEmptySubsequences: false) {
-            if let command = line.echoedCommand {
+            if let command = line.echoedCommand, requested?.contains(command) ?? true {
                 sections.append((command, []))
             } else if sections.isEmpty {
                 preamble.append(line)

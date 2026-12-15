@@ -98,18 +98,36 @@ struct ToolsTests {
         #expect(info.stopReason == "ESR_EC_DABORT_EL0 (fault address: 0x8)")
     }
 
-    /// Lo que delato el fallo: LLDB manda la carga del core por stderr, asi que
-    /// un preambulo armado solo con stdout dejaba `loaded` en falso con el core
-    /// perfectamente cargado.
-    @Test("la carga del core cuenta aunque LLDB la diga por stderr")
-    func readsPreambleFromStderr() throws {
+    /// Lo que delato el fallo: `load_core` decia `loaded: false` con el core
+    /// cargado. LLDB hace eco de un comando que nadie pidio —el `target create`
+    /// con el que se abre a si mismo— y la carga del core es la salida de ese
+    /// eco. El texto es el de la CI, con las corrientes ya sin mezclar.
+    @Test("el eco que LLDB se inventa cuenta como preambulo, no como comando")
+    func foldsSyntheticEchoIntoPreamble() throws {
         let transcript = LLDBTranscript(
-            stdout: "(lldb) thread list\n\(Self.threadList)",
-            stderr: "Core file '/tmp/segfault.core' (arm64) was loaded.")
+            stdout: """
+                (lldb) target create "fixtures/segfault" --core "fixtures/segfault.core"
+                Core file '/Users/runner/work/lldb-mcp/lldb-mcp/fixtures/segfault.core' (arm64) was loaded.
+                (lldb) thread list
+                \(Self.threadList)
+                """,
+            requested: ["thread list"])
+        #expect(transcript.sections.map(\.command) == ["thread list"])
+        #expect(transcript.preamble.contains("was loaded"))
+
         let info = LoadCore.info(from: transcript, target: try LLDBTarget(binary: "/bin/ls"))
         #expect(info.loaded)
         #expect(info.arch == "arm64")
         #expect(info.crashedThread == 1)
+    }
+
+    @Test("los avisos por stderr tambien entran en el preambulo")
+    func readsPreambleFromStderr() {
+        let transcript = LLDBTranscript(
+            stdout: "(lldb) thread list\nProcess 0 stopped",
+            stderr: "warning: (arm64) /bin/raro no debug symbols in executable")
+        #expect(transcript.warnings.count == 1)
+        #expect(transcript.output(of: "thread list") == "Process 0 stopped")
     }
 
     @Test("sin el aviso de carga, load_core no afirma que cargo")
