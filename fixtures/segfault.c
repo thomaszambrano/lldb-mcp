@@ -14,6 +14,12 @@
 //
 // Comprobado contra el reporte de caida de macOS: EXC_BAD_ACCESS / SIGSEGV,
 // KERN_INVALID_ADDRESS at 0x0000000000000008.
+//
+// Ojo con la senal, que `load_core` va a tener que devolver: en vivo LLDB y el
+// reporte de caida dicen EXC_BAD_ACCESS (code=1, address=0x8), pero leido desde
+// el core el mismo fallo aparece como ESR_EC_DABORT_EL0 (fault address: 0x8).
+// Es la misma direccion contada de otra manera; la herramienta no debe prometer
+// un nombre de senal que depende de si el proceso seguia vivo.
 
 #include <stdio.h>
 #include <string.h>

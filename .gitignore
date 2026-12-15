@@ -2,5 +2,11 @@
 .swiftpm/
 *.xcodeproj
 .DS_Store
+
+# Productos del fixture: se reconstruyen con `make -C fixtures`. Subirlos rompe
+# la depuracion en otra maquina, porque el mapa de depuracion del ejecutable
+# apunta por ruta absoluta al .o de quien lo compilo.
+fixtures/segfault
+fixtures/*.o
 fixtures/*.core
 fixtures/*.dSYM/

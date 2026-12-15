@@ -53,4 +53,8 @@ jobs:
           grep -q "leer_valor" <<<"$salida"
           grep -q "promediar" <<<"$salida"
           grep -q "segfault.c:25" <<<"$salida"
-          grep -q "EXC_BAD_ACCESS" <<<"$salida"
+          # Desde el core la senal se lee distinto que en vivo: el reporte de
+          # caida dice EXC_BAD_ACCESS / SIGSEGV y aqui aparece el codigo del
+          # ESR de arm64. La direccion del fallo si es la misma.
+          grep -q "fault address: 0x8" <<<"$salida"
+          grep -q "indice = 0" <<<"$salida"
