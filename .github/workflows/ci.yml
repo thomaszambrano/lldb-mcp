@@ -70,6 +70,19 @@ jobs:
           grep -q "fault address: 0x8" <<<"$salida"
           grep -q "indice = 0" <<<"$salida"
 
+      # Que dice LLDB por cada corriente, sin mezclarlas. Importa porque el
+      # preambulo (carga del core, avisos) es lo que sostiene `loaded` y
+      # `has_debug_info`, y con `2>&1` esa distincion no se ve.
+      - name: Corrientes separadas
+        run: |
+          lldb --batch --no-lldbinit --core fixtures/segfault.core \
+              -o "thread list" -- fixtures/segfault \
+              >/tmp/salida.txt 2>/tmp/errores.txt || true
+          printf '\n===== stdout =====\n'
+          cat -A /tmp/salida.txt | sed 's/\$$//' | head -20
+          printf '\n===== stderr =====\n'
+          cat -A /tmp/errores.txt | sed 's/\$$//' | head -20
+
       # No es una comprobacion, es la especificacion de las fases 2 y 3: el texto
       # crudo que cada herramienta va a tener que parsear y acotar, contra un
       # core real. Queda en el log de cada ejecucion, asi que si LLDB cambia el
