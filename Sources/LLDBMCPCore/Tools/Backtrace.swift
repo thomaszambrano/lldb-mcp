@@ -21,6 +21,16 @@ public struct BacktraceResult: Codable, Sendable {
     }
 }
 
+extension BacktraceResult: Bounded {
+    var itemCount: Int { frames.count }
+
+    func keeping(_ count: Int) -> BacktraceResult {
+        BacktraceResult(
+            thread: thread, stopReason: stopReason, frames: Array(frames.prefix(count)),
+            shown: min(count, frames.count), total: nil, truncated: true)
+    }
+}
+
 enum Backtrace {
     static let defaultLimit = 20
     static let maxLimit = 200

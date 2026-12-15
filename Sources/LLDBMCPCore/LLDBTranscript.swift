@@ -24,11 +24,21 @@ public struct LLDBTranscript: Sendable {
         sections.first { $0.command == command }?.output
     }
 
-    /// Los avisos del preambulo, uno por linea, sin el prefijo de LLDB.
+    /// Cuantos avisos se devuelven y cuanto puede medir cada uno. Un target con
+    /// cientos de modulos sin simbolos da un aviso por modulo, y la lista de
+    /// avisos no es a lo que el modelo vino.
+    static let maxWarnings = 20
+    static let maxWarningLength = 256
+
+    /// Los avisos del preambulo, uno por linea. Si hay mas de los que caben, la
+    /// ultima linea dice cuantos quedaron fuera: se recorta diciendolo.
     public var warnings: [String] {
-        preamble.split(whereSeparator: \.isNewline)
+        let todos = preamble.split(whereSeparator: \.isNewline)
             .filter { $0.hasPrefix("warning:") || $0.hasPrefix("error:") }
-            .map { String($0) }
+            .map { String($0).clamped(to: Self.maxWarningLength) }
+        guard todos.count > Self.maxWarnings else { return todos }
+        return Array(todos.prefix(Self.maxWarnings))
+            + ["... (\(todos.count - Self.maxWarnings) avisos mas, no mostrados)"]
     }
 
     /// - Parameter requested: los comandos que se pidieron. Todo eco anterior al

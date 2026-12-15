@@ -25,7 +25,32 @@ public struct ThreadInfo: Codable, Sendable, Equatable {
 
 public struct ThreadsResult: Codable, Sendable {
     public let threads: [ThreadInfo]
-    public let count: Int
+    public let shown: Int
+    /// Nulo cuando se recorto: entonces no se sabe cuantos habia.
+    public let total: Int?
+    public let truncated: Bool
+
+    init(threads: [ThreadInfo]) {
+        self.threads = threads
+        shown = threads.count
+        total = threads.count
+        truncated = false
+    }
+
+    private init(threads: [ThreadInfo], shown: Int) {
+        self.threads = threads
+        self.shown = shown
+        total = nil
+        truncated = true
+    }
+
+    func keeping(_ count: Int) -> ThreadsResult {
+        ThreadsResult(threads: Array(threads.prefix(count)), shown: min(count, threads.count))
+    }
+}
+
+extension ThreadsResult: Bounded {
+    var itemCount: Int { threads.count }
 }
 
 enum Threads {

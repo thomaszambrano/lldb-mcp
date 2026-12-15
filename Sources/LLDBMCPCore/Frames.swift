@@ -31,13 +31,13 @@ public struct CodeLocation: Sendable, Equatable {
         // `options: .backwards`: el nombre de un simbolo puede contener " at ",
         // el de un archivo no viene despues de otro.
         if let at = rest.range(of: " at ", options: .backwards) {
-            symbol = rest[..<at.lowerBound].trimmed.nilIfEmpty
+            symbol = rest[..<at.lowerBound].trimmed.clamped().nilIfEmpty
             let origen = rest[at.upperBound...].split(separator: ":")
             file = origen.first.map(String.init)
             if origen.count > 1 { line = Int(origen[1]) }
             if origen.count > 2 { column = Int(origen[2]) }
         } else {
-            symbol = rest.trimmed.nilIfEmpty
+            symbol = rest.trimmed.clamped().nilIfEmpty
         }
     }
 }

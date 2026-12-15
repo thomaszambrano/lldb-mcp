@@ -19,6 +19,18 @@ public struct MemoryResult: Codable, Sendable {
     public let truncated: Bool
 }
 
+extension MemoryResult: Bounded {
+    var itemCount: Int { bytes }
+
+    /// Recorta las dos representaciones a la vez: dos caracteres de hex por byte.
+    func keeping(_ count: Int) -> MemoryResult {
+        MemoryResult(
+            address: address, requested: requested, bytes: min(count, bytes),
+            hex: String(hex.prefix(count * 2)), ascii: String(ascii.prefix(count)),
+            truncated: true)
+    }
+}
+
 enum Memory {
     static let defaultLength = 128
     static let maxLength = 2048

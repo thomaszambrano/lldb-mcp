@@ -27,6 +27,16 @@ public struct DisassemblyResult: Codable, Sendable {
     public let truncated: Bool
 }
 
+extension DisassemblyResult: Bounded {
+    var itemCount: Int { instructions.count }
+
+    func keeping(_ count: Int) -> DisassemblyResult {
+        DisassemblyResult(
+            function: function, instructions: Array(instructions.prefix(count)),
+            shown: min(count, instructions.count), total: total, truncated: true)
+    }
+}
+
 enum Disassembly {
     static let defaultCount = 40
     static let maxCount = 400

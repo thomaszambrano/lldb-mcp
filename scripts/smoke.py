@@ -98,6 +98,9 @@ def main(binary, target, core):
             vivo["frame_variables"] = call_tool(proc, 14, "frame_variables", {**base, "frame": 0})
             vivo["read_memory"] = call_tool(proc, 15, "read_memory",
                                             {**base, "address": "$sp", "length": 32})
+            # El tope de 8 KB se ejercita con la lectura mas grande que admite.
+            vivo["read_memory_max"] = call_tool(proc, 17, "read_memory",
+                                                {**base, "address": "$sp", "length": 2048})
             vivo["disassemble"] = call_tool(proc, 16, "disassemble",
                                             {**base, "symbol": "leer_valor"})
     finally:
@@ -173,12 +176,19 @@ def main(binary, target, core):
         info = datos("list_threads")
         hilos = info.get("threads", [])
         checks.append((f"list_threads devuelve {len(hilos)} hilo(s) con tid",
-                       bool(hilos) and bool(hilos[0].get("tid"))))
+                       bool(hilos) and bool(hilos[0].get("tid"))
+                       and info.get("truncated") is False))
 
     if "frame_variables" in vivo:
         info = datos("frame_variables")
         nombres = [v.get("name") for v in info.get("variables", [])]
         checks.append((f"frame_variables = {nombres}", "m" in nombres and "indice" in nombres))
+
+    # Fase 3: el tope es del servidor, asi que se comprueba desde fuera.
+    for nombre, respuesta in vivo.items():
+        tamano = len(json.dumps(respuesta.get("structuredContent") or {},
+                                separators=(",", ":"), sort_keys=True).encode())
+        checks.append((f"{nombre} cabe en 8 KB ({tamano} B)", tamano <= 8 * 1024))
 
     if "read_memory" in vivo:
         info = datos("read_memory")

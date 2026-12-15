@@ -40,9 +40,11 @@ func registerDebuggingTools(on server: Server, runner: LLDBRunner) async {
                 "type": "object",
                 "properties": [
                     "threads": ["type": "array", "items": threadSchema],
-                    "count": ["type": "integer"],
+                    "shown": ["type": "integer"],
+                    "total": ["type": ["integer", "null"]],
+                    "truncated": ["type": "boolean"],
                 ],
-                "required": ["threads", "count"],
+                "required": ["threads", "shown", "truncated"],
                 "additionalProperties": false,
             ]),
         arguments: ThreadsArguments.self,
@@ -51,7 +53,7 @@ func registerDebuggingTools(on server: Server, runner: LLDBRunner) async {
         let target = try LLDBTarget(binary: argumentos.binary, core: argumentos.core)
         let transcript = try await runner.execute(Threads.commands, on: target)
         let threads = Threads.parse(transcript.output(of: Threads.commands[0]) ?? "")
-        return ThreadsResult(threads: threads, count: threads.count)
+        return Budget.fit(ThreadsResult(threads: threads))
     }
 
     await server.addTool(
@@ -92,9 +94,10 @@ func registerDebuggingTools(on server: Server, runner: LLDBRunner) async {
         let limit = try Arguments.bounded(
             argumentos.limit, default: Backtrace.defaultLimit, 1...Backtrace.maxLimit, name: "limit")
         let target = try LLDBTarget(binary: argumentos.binary, core: argumentos.core)
-        return Backtrace.result(
-            from: try await runner.execute(Backtrace.commands(limit: limit), on: target),
-            limit: limit)
+        return Budget.fit(
+            Backtrace.result(
+                from: try await runner.execute(Backtrace.commands(limit: limit), on: target),
+                limit: limit))
     }
 
     await server.addTool(
@@ -132,9 +135,11 @@ func registerDebuggingTools(on server: Server, runner: LLDBRunner) async {
                             "additionalProperties": false,
                         ],
                     ],
-                    "count": ["type": "integer"],
+                    "shown": ["type": "integer"],
+                    "total": ["type": ["integer", "null"]],
+                    "truncated": ["type": "boolean"],
                 ],
-                "required": ["frame", "variables", "count"],
+                "required": ["frame", "variables", "shown", "truncated"],
                 "additionalProperties": false,
             ]),
         arguments: FrameVariablesArguments.self,
@@ -143,9 +148,10 @@ func registerDebuggingTools(on server: Server, runner: LLDBRunner) async {
         let frame = try Arguments.bounded(
             argumentos.frame, default: 0, 0...Variables.maxFrame, name: "frame")
         let target = try LLDBTarget(binary: argumentos.binary, core: argumentos.core)
-        return Variables.result(
-            from: try await runner.execute(Variables.commands(frame: frame), on: target),
-            frame: frame)
+        return Budget.fit(
+            Variables.result(
+                from: try await runner.execute(Variables.commands(frame: frame), on: target),
+                frame: frame))
     }
 
     await server.addTool(
@@ -184,10 +190,11 @@ func registerDebuggingTools(on server: Server, runner: LLDBRunner) async {
         let length = try Arguments.bounded(
             argumentos.length, default: Memory.defaultLength, 1...Memory.maxLength, name: "length")
         let target = try LLDBTarget(binary: argumentos.binary, core: argumentos.core)
-        return try Memory.result(
-            from: try await runner.execute(
-                Memory.commands(address: address, length: length), on: target),
-            address: address, length: length)
+        return Budget.fit(
+            try Memory.result(
+                from: try await runner.execute(
+                    Memory.commands(address: address, length: length), on: target),
+                address: address, length: length))
     }
 
     await server.addTool(
@@ -242,8 +249,10 @@ func registerDebuggingTools(on server: Server, runner: LLDBRunner) async {
         let commands = try Disassembly.commands(
             symbol: argumentos.symbol, address: argumentos.address, count: count)
         let target = try LLDBTarget(binary: argumentos.binary, core: argumentos.core)
-        return Disassembly.result(
-            from: try await runner.execute(commands, on: target), command: commands[0], count: count)
+        return Budget.fit(
+            Disassembly.result(
+                from: try await runner.execute(commands, on: target), command: commands[0],
+                count: count))
     }
 }
 

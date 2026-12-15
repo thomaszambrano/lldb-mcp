@@ -21,7 +21,37 @@ public struct FrameVariablesResult: Codable, Sendable {
     public let file: String?
     public let line: Int?
     public let variables: [Variable]
-    public let count: Int
+    public let shown: Int
+    public let total: Int?
+    public let truncated: Bool
+
+    init(frame: Int, symbol: String?, file: String?, line: Int?, variables: [Variable]) {
+        self.frame = frame
+        self.symbol = symbol
+        self.file = file
+        self.line = line
+        self.variables = variables
+        shown = variables.count
+        total = variables.count
+        truncated = false
+    }
+
+    private init(_ otro: FrameVariablesResult, keeping count: Int) {
+        frame = otro.frame
+        symbol = otro.symbol
+        file = otro.file
+        line = otro.line
+        variables = Array(otro.variables.prefix(count))
+        shown = min(count, otro.variables.count)
+        total = nil
+        truncated = true
+    }
+
+    func keeping(_ count: Int) -> FrameVariablesResult { FrameVariablesResult(self, keeping: count) }
+}
+
+extension FrameVariablesResult: Bounded {
+    var itemCount: Int { variables.count }
 }
 
 enum Variables {
@@ -42,8 +72,7 @@ enum Variables {
             symbol: selected?.symbol,
             file: selected?.file,
             line: selected?.line,
-            variables: variables,
-            count: variables.count)
+            variables: variables)
     }
 
     /// `(const Medicion *) m = NULL`, una por linea, y los miembros de un
@@ -58,7 +87,10 @@ enum Variables {
             variables.append(
                 Variable(
                     name: pending.name, type: pending.type,
-                    value: pending.value.joined(separator: "\n").trimmed))
+                    // El volcado de un agregado puede ser enorme: se recorta
+                    // aqui, no al final, para que no se coma el presupuesto
+                    // entero y deje fuera a las demas variables.
+                    value: pending.value.joined(separator: "\n").trimmed.clamped()))
         }
 
         for line in output.split(separator: "\n", omittingEmptySubsequences: false) {

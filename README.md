@@ -27,7 +27,7 @@ el diagnóstico de un fallo sin esa concesión, y esa es la tesis de este repo.
 | 0 | Esqueleto que habla MCP, herramienta `ping` | **cerrada** |
 | 1 | Envoltura de LLDB (`load_target`) | **cerrada** |
 | 2 | Las seis herramientas (`load_core`, `backtrace`, `frame_variables`, `read_memory`, `disassemble`, `list_threads`) | **cerrada** |
-| 3 | Salida acotada: JSON estructurado, tope duro de 8 KB | pendiente |
+| 3 | Salida acotada: JSON estructurado, tope duro de 8 KB | **cerrada** |
 | 4 | Fixture que revienta, pruebas y transcripción real | fixture y coredump listos |
 
 El plan completo, con los criterios de cierre de cada fase, está en
@@ -158,8 +158,30 @@ target: es su propio juicio, no una deducción nuestra. Los avisos se devuelven
 literales, sin reinterpretar, por la misma razón.
 
 Todas se anotan como `readOnlyHint: true` y devuelven JSON estructurado
-(`structuredContent`), no el texto crudo de LLDB. La razón es la fase 3: un
-`disassemble` sin tope devuelve 40.000 caracteres y envenena el contexto del modelo.
+(`structuredContent`), no el texto crudo de LLDB.
+
+## La salida va acotada
+
+**Ninguna respuesta pasa de 8 KB.** Un `disassemble` sin tope devuelve decenas de
+miles de caracteres, y lo que entra en el contexto del modelo ya no se puede sacar.
+El recorte se hace en tres sitios, y cada uno existe por un motivo distinto:
+
+- **Por lista.** `Budget.fit` serializa el resultado, y si no cabe busca por bisección
+  cuántos elementos sí caben. El resultado recortado lo **dice**: `truncated: true`,
+  `shown: N` y `total: M` —o `total: null` cuando ni siquiera se sabe cuántos había,
+  porque la lista ya venía cortada de LLDB. Una lista corta que se presenta como
+  completa es peor que ninguna.
+- **Por campo.** El volcado de un `struct` grande cabe entero en una sola variable, así
+  que cada valor se recorta a 1 KB *antes* de medir el conjunto: si no, una variable se
+  comería el presupuesto y dejaría fuera a las demás.
+- **Por avisos.** Un binario con cientos de módulos sin símbolos da un aviso por módulo.
+  Se devuelven los 20 primeros, recortados a 256 caracteres, y una última línea que dice
+  cuántos quedaron fuera.
+
+Un detalle que conviene saber: el SDK, siguiendo el protocolo, **repite el mismo JSON
+como texto** en `content` para clientes que no leen `structuredContent`. Así que una
+llamada cuesta aproximadamente el doble del tope. La duplicación es del protocolo, no
+de este servidor, pero se paga igual.
 
 ## Decisiones de diseño
 
