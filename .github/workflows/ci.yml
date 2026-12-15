@@ -37,3 +37,18 @@ jobs:
 
       - name: Prueba de humo por stdio
         run: python3 scripts/smoke.py
+
+      - name: Fixture y coredump
+        run: fixtures/make-core.sh
+
+      # Sin herramientas todavia: esto comprueba que el core sirve, que es de lo
+      # que dependen las fases 2 y 4. La verdad de terreno esta en segfault.c.
+      - name: El core lleva al frame culpable
+        run: |
+          salida=$(lldb --batch --no-lldbinit \
+              -o "target create fixtures/segfault --core fixtures/segfault.core" \
+              -o "bt" -o "frame select 0" -o "frame variable" 2>&1)
+          echo "$salida"
+          grep -q "leer_valor" <<<"$salida"
+          grep -q "promediar" <<<"$salida"
+          grep -q "segfault.c:25" <<<"$salida"

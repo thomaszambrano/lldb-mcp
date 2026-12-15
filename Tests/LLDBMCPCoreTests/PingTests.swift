@@ -23,8 +23,9 @@ struct PingTests {
         let result = try await client.callTool(name: "ping")
         #expect(result.isError == false)
 
-        let structured = try #require(result.structuredContent)
+        let structured = try #require(result.structuredContent?.objectValue)
         #expect(structured["ok"]?.boolValue == true)
+        #expect(structured["server"]?.stringValue == "lldb-mcp")
         let version = try #require(structured["lldb_version"]?.stringValue)
         #expect(version.contains("lldb-"))
 
