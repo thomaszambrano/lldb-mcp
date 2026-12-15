@@ -98,6 +98,20 @@ struct ToolsTests {
         #expect(info.stopReason == "ESR_EC_DABORT_EL0 (fault address: 0x8)")
     }
 
+    /// Lo que delato el fallo: LLDB manda la carga del core por stderr, asi que
+    /// un preambulo armado solo con stdout dejaba `loaded` en falso con el core
+    /// perfectamente cargado.
+    @Test("la carga del core cuenta aunque LLDB la diga por stderr")
+    func readsPreambleFromStderr() throws {
+        let transcript = LLDBTranscript(
+            stdout: "(lldb) thread list\n\(Self.threadList)",
+            stderr: "Core file '/tmp/segfault.core' (arm64) was loaded.")
+        let info = LoadCore.info(from: transcript, target: try LLDBTarget(binary: "/bin/ls"))
+        #expect(info.loaded)
+        #expect(info.arch == "arm64")
+        #expect(info.crashedThread == 1)
+    }
+
     @Test("sin el aviso de carga, load_core no afirma que cargo")
     func doesNotClaimLoad() throws {
         let transcript = LLDBTranscript(stdout: "(lldb) thread list\nProcess 0 stopped")

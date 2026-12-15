@@ -56,7 +56,7 @@ extension LLDBRunner {
         // Sobre un core LLDB sale con codigo distinto de cero aunque todo haya
         // ido bien, asi que aqui no se exige exito: lo que importa es la salida.
         let output = try await capture(target.arguments(running: commands))
-        let transcript = LLDBTranscript(stdout: output.stdout)
+        let transcript = LLDBTranscript(stdout: output.stdout, stderr: output.stderr)
         guard !transcript.sections.isEmpty else {
             throw LLDBError.commandFailed(
                 exitCode: output.exitCode,

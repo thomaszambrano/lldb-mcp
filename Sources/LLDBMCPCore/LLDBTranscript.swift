@@ -6,6 +6,10 @@ import Foundation
 /// antepone un preambulo propio: la carga del core y sus avisos. Partir por el
 /// eco es lo que permite devolver la salida de un comando sin la del resto, que
 /// es de lo que depende todo lo que la fase 3 va a acotar.
+///
+/// El preambulo se arma con `stderr` por delante: LLDB manda ahi la carga del
+/// core y buena parte de los avisos, y eso se vio tarde, porque las muestras se
+/// tomaron con `2>&1` y la distincion se habia perdido en el log.
 public struct LLDBTranscript: Sendable {
     /// Lo que LLDB dijo antes del primer comando: avisos y carga del core.
     public let preamble: String
@@ -22,7 +26,7 @@ public struct LLDBTranscript: Sendable {
             .map { String($0) }
     }
 
-    public init(stdout: String) {
+    public init(stdout: String, stderr: String = "") {
         var preamble: [Substring] = []
         var sections: [(String, [Substring])] = []
 
@@ -36,7 +40,10 @@ public struct LLDBTranscript: Sendable {
             }
         }
 
-        self.preamble = preamble.joined(separator: "\n").trimmed
+        self.preamble = ([stderr.trimmed] + preamble.map(String.init))
+            .filter { !$0.isEmpty }
+            .joined(separator: "\n")
+            .trimmed
         self.sections = sections.map { ($0.0, $0.1.joined(separator: "\n").trimmed) }
     }
 }
