@@ -8,8 +8,8 @@
 //   - El frame culpable es `leer_valor`, en la linea marcada mas abajo con
 //     "revienta aqui". La CI deriva el numero de esa marca, no de este
 //     comentario, que se desfasa en cuanto alguien escribe una linea arriba.
-//   - La pila tiene tres frames propios: leer_valor (35) <- promediar
-//     (41) <- main (52).
+//   - La pila tiene tres frames propios, en las lineas donde esta la llamada:
+//     leer_valor (37) <- promediar (43) <- main (54).
 //   - La causa real esta un frame mas arriba de donde revienta: `mediciones`
 //     se declara nulo en main y nunca se asigna. `leer_valor` solo es la
 //     victima, y distinguir las dos cosas es lo que se le pide al modelo.

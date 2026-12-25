@@ -28,10 +28,15 @@ el diagnóstico de un fallo sin esa concesión, y esa es la tesis de este repo.
 | 1 | Envoltura de LLDB (`load_target`) | **cerrada** |
 | 2 | Las seis herramientas (`load_core`, `backtrace`, `frame_variables`, `read_memory`, `disassemble`, `list_threads`) | **cerrada** |
 | 3 | Salida acotada: JSON estructurado, tope duro de 8 KB | **cerrada** |
-| 4 | Fixture que revienta, pruebas y transcripción real | fixture y coredump listos |
+| 4 | Fixture que revienta, pruebas y transcripción real | **cerrada** |
 
 El plan completo, con los criterios de cierre de cada fase, está en
 [`PLAN_lldb-mcp-swift.md`](PLAN_lldb-mcp-swift.md).
+
+La fase 4 está contada en [`docs/fase-4-diagnostico.md`](docs/fase-4-diagnostico.md):
+el fallo del fixture diagnosticado con ocho llamadas de solo lectura, citando la
+sesión real de [`docs/transcripcion.md`](docs/transcripcion.md). También dice las tres
+cosas que la transcripción deja ver y que siguen sin resolverse.
 
 ## Requisitos
 
