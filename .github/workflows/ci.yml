@@ -62,6 +62,20 @@ jobs:
           python3 scripts/smoke.py --target fixtures/segfault \
               --core fixtures/segfault.core
 
+      # Fase 4: la secuencia que seguiria un modelo, con las respuestas reales.
+      # Se sube como artefacto para poder citarla en docs/ sin inventar salida.
+      - name: Transcripcion del diagnostico
+        run: |
+          python3 scripts/transcript.py --target fixtures/segfault \
+              --core fixtures/segfault.core --out diagnostico.md
+          cat diagnostico.md
+
+      - name: Subir la transcripcion
+        uses: actions/upload-artifact@v4
+        with:
+          name: diagnostico
+          path: diagnostico.md
+
       # Sin herramientas todavia: esto comprueba que el core sirve, que es de lo
       # que dependen las fases 2 y 4. La verdad de terreno esta en segfault.c.
       - name: El core lleva al frame culpable

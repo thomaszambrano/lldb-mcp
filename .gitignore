@@ -10,3 +10,6 @@ fixtures/segfault
 fixtures/*.o
 fixtures/*.core
 fixtures/*.dSYM/
+
+# La transcripcion la genera la CI y se sube como artefacto.
+diagnostico.md

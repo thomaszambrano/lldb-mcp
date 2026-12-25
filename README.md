@@ -59,14 +59,23 @@ sudo softwareupdate --install "Command Line Tools for Xcode 27.3-27.3"
 swift build
 python3 scripts/smoke.py          # habla JSON-RPC contra el binario, 13 comprobaciones
 python3 scripts/smoke.py --target fixtures/segfault --core fixtures/segfault.core
+python3 scripts/transcript.py --target fixtures/segfault \
+    --core fixtures/segfault.core --out diagnostico.md
 ```
 
 `scripts/smoke.py` existe porque los Command Line Tools **no traen XCTest ni
 swift-testing**: en una máquina sin Xcode es lo único que comprueba los criterios de
 cierre de extremo a extremo. `--target` y `--core` quedan detrás de banderas porque ejercitar las
 herramientas de verdad exige un LLDB capaz de abrir un Mach-O; en la CI se corre con
-ellas, y ahí la prueba de humo pasa de 13 comprobaciones a 35. Las pruebas de `Tests/` usan
+ellas, y ahí la prueba de humo pasa de 13 comprobaciones a 44. Las pruebas de `Tests/` usan
 `swift-testing` y necesitan Xcode instalado (`swift test`).
+
+`scripts/transcript.py` corre la secuencia que seguiría un modelo con el coredump
+delante —abrir el core, mirar los hilos, pedir la pila, inspeccionar las variables de
+los tres frames de arriba, desensamblar la función que revienta, leer la pila cruda— y
+escribe un markdown con cada petición y la respuesta que de verdad llegó. La CI lo corre
+en cada ejecución y sube `diagnostico.md` como artefacto, para que el documento de la
+fase 4 cite salida real y no un ejemplo escrito a mano.
 
 ## Conectarlo a un cliente MCP
 
